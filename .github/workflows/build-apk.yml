@@ -1,0 +1,88 @@
+name: Build Release APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build SwiftBrowser Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Install Native OpenVPN Build Prerequisites (SWIG)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swig
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+
+      - name: Install Android Platform, CMake & NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358" "ndk;29.0.14206865"
+
+      - name: Symlink /opt/android-sdk for gradle.properties compatibility
+        run: |
+          if [ ! -e /opt/android-sdk ]; then
+            sudo mkdir -p /opt
+            sudo ln -s "$ANDROID_SDK_ROOT" /opt/android-sdk
+          fi
+
+      - name: Cache Native OpenVPN Binaries (ics-openvpn)
+        id: cache-ovpn
+        uses: actions/cache@v4
+        with:
+          path: vpn-engine/src/main/jniLibs
+          key: ics-openvpn-native-v1-${{ runner.os }}
+
+      - name: Build Native OpenVPN Core (libovpnexec.so)
+        if: steps.cache-ovpn.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/schwabe/ics-openvpn.git "$RUNNER_TEMP/ics-openvpn"
+          cd "$RUNNER_TEMP/ics-openvpn"
+          chmod +x gradlew
+          ./gradlew :main:mergeSkeletonReleaseNativeLibs --no-daemon --stacktrace
+          cd "$GITHUB_WORKSPACE"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            mkdir -p "vpn-engine/src/main/jniLibs/$abi"
+            find "$RUNNER_TEMP/ics-openvpn/main/build/intermediates" -path "*/$abi/*.so" -exec cp -u {} "vpn-engine/src/main/jniLibs/$abi/" \;
+          done
+          ls -la vpn-engine/src/main/jniLibs/arm64-v8a
+          test -f vpn-engine/src/main/jniLibs/arm64-v8a/libovpnexec.so
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Generate Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.11.1
+
+      - name: Run Unit Tests (VPN & Browser Engines)
+        run: ./gradlew :vpn-engine:testDebugUnitTest :browser-engine:testDebugUnitTest --stacktrace
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwiftBrowser-Release-APK
+          path: |
+            app/build/outputs/apk/release/*.apk
+            build-outputs/*.apk
+          if-no-files-found: warn

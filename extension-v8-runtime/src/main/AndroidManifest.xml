@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Isolated process hosting Native V8 (libNativeScript.so + liborion_extension_v8.so)
+             strictly for MV3 Extension Service Workers so any native V8 OOM/SIGABRT/SIGSEGV
+             or pointer-compression cage conflict can NEVER crash Swift Browser or WebView. -->
+        <service
+            android:name="com.swift.browser.extensionv8.V8WorkerProcessService"
+            android:exported="false"
+            android:process=":v8worker" />
+    </application>
+</manifest>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <queries>
+        <package android:name="com.psiphon3" />
+        <package android:name="com.psiphon3.subscription" />
+        <package android:name="ch.protonvpn.android" />
+        <package android:name="com.windscribe.vpn" />
+        <package android:name="se.leap.bitmaskclient" />
+        <package android:name="io.privado.android" />
+    </queries>
+
+    <application android:extractNativeLibs="true">
+        <activity
+            android:name=".VpnEngineActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <service
+            android:name=".service.SwiftVpnService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated encrypted multi-provider VPN tunnel (OpenVPN, WireGuard, Psiphon) and privacy DNS routing for Swift Browser" />
+        </service>
+
+        <!-- Prevent WireGuard AAR from registering a second competing VpnService -->
+        <service
+            android:name="com.wireguard.android.backend.GoBackend$VpnService"
+            tools:node="remove" />
+    </application>
+
+</manifest>
